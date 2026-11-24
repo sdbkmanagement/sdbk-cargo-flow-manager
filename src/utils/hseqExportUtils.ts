@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { SafeToLoadControl, NonConformite, HSEQStats } from '@/types/hseq';
+import { ControleInopine } from '@/types/inopine';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
@@ -439,6 +440,371 @@ export const generateSTLReportPDF = (control: SafeToLoadControl) => {
           Imprimer / Enregistrer en PDF
         </button>
         <button onclick="window.close()" style="padding: 12px 24px; font-size: 14px; cursor: pointer; border: 1px solid #1e40af; background: white; border-radius: 6px;">
+          Fermer
+        </button>
+      </div>
+    </body>
+    </html>
+  `;
+
+  printWindow.document.write(htmlContent);
+  printWindow.document.close();
+
+  setTimeout(() => {
+    printWindow.print();
+  }, 500);
+};
+
+export const generateInopineReportPDF = (control: ControleInopine) => {
+  const printWindow = window.open('', '_blank');
+
+  if (!printWindow) {
+    alert('Veuillez autoriser les pop-ups pour générer le PDF');
+    return;
+  }
+
+  const itemsByCategory: Record<string, NonNullable<ControleInopine['items']>> = {};
+  control.items?.forEach(item => {
+    if (!itemsByCategory[item.categorie]) {
+      itemsByCategory[item.categorie] = [];
+    }
+    itemsByCategory[item.categorie]!.push(item);
+  });
+
+  const allItems = control.items || [];
+  const totalPoints = allItems.length;
+  const pointsConformes = allItems.filter(i => i.is_conforme === true).length;
+  const pointsNonConformes = allItems.filter(i => i.is_conforme === false).length;
+  const pointsCritiquesNC = allItems.filter(i => i.is_conforme === false && i.is_critical).length;
+
+  const getStatusColor = (isConforme: boolean | null | undefined) => {
+    if (isConforme === true) return '#16a34a';
+    if (isConforme === false) return '#dc2626';
+    return '#6b7280';
+  };
+
+  const getStatusText = (isConforme: boolean | null | undefined) => {
+    if (isConforme === true) return 'CONFORME';
+    if (isConforme === false) return 'NON CONFORME';
+    return 'NON VÉRIFIÉ';
+  };
+
+  const statutLabels: Record<string, string> = {
+    conforme: 'CONFORME',
+    conforme_avec_reserve: 'CONFORME AVEC RÉSERVE',
+    non_conforme: 'NON CONFORME',
+    en_cours: 'EN COURS',
+  };
+  const statutColors: Record<string, string> = {
+    conforme: '#16a34a',
+    conforme_avec_reserve: '#ea580c',
+    non_conforme: '#dc2626',
+    en_cours: '#6b7280',
+  };
+  const statutLabel = statutLabels[control.statut] || control.statut.toUpperCase();
+  const statutColor = statutColors[control.statut] || '#6b7280';
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Contrôle inopiné - ${control.vehicule?.immatriculation || ''}</title>
+      <style>
+        @page { size: A4; margin: 15mm; }
+        body {
+          font-family: Arial, sans-serif;
+          margin: 0;
+          padding: 20px;
+          font-size: 10pt;
+          line-height: 1.4;
+        }
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          border-bottom: 3px solid #ea580c;
+          padding-bottom: 15px;
+          margin-bottom: 20px;
+        }
+        .logo-section {
+          display: flex;
+          align-items: center;
+          gap: 15px;
+        }
+        .company-name {
+          font-size: 18pt;
+          font-weight: bold;
+          color: #ea580c;
+        }
+        .report-title {
+          text-align: center;
+          background: ${statutColor};
+          color: white;
+          padding: 15px;
+          font-size: 16pt;
+          font-weight: bold;
+          margin: 20px 0;
+          border-radius: 8px;
+        }
+        .info-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 15px;
+          margin-bottom: 20px;
+        }
+        .info-box {
+          border: 1px solid #e5e7eb;
+          padding: 12px;
+          border-radius: 6px;
+        }
+        .info-label {
+          font-size: 9pt;
+          color: #6b7280;
+          margin-bottom: 4px;
+        }
+        .info-value {
+          font-weight: bold;
+          font-size: 11pt;
+        }
+        .summary-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 10px;
+          margin-bottom: 20px;
+        }
+        .summary-box {
+          text-align: center;
+          border: 1px solid #e5e7eb;
+          border-radius: 6px;
+          padding: 10px;
+        }
+        .summary-value {
+          font-size: 16pt;
+          font-weight: bold;
+        }
+        .summary-label {
+          font-size: 8pt;
+          color: #6b7280;
+        }
+        .category-title {
+          background: #f3f4f6;
+          padding: 8px 12px;
+          font-weight: bold;
+          margin: 15px 0 10px 0;
+          border-left: 4px solid #ea580c;
+        }
+        .check-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-bottom: 15px;
+        }
+        .check-table th, .check-table td {
+          border: 1px solid #e5e7eb;
+          padding: 8px;
+          text-align: left;
+          font-size: 9pt;
+        }
+        .check-table th {
+          background: #f9fafb;
+          font-weight: bold;
+        }
+        .status-badge {
+          display: inline-block;
+          padding: 3px 8px;
+          border-radius: 4px;
+          font-size: 8pt;
+          font-weight: bold;
+          color: white;
+        }
+        .critical-marker {
+          color: #dc2626;
+          font-weight: bold;
+        }
+        .signatures-section {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 20px;
+          margin-top: 30px;
+          border-top: 2px solid #e5e7eb;
+          padding-top: 20px;
+        }
+        .signature-box {
+          text-align: center;
+          padding: 15px;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+        }
+        .signature-title {
+          font-weight: bold;
+          margin-bottom: 10px;
+        }
+        .signature-image {
+          max-width: 150px;
+          max-height: 60px;
+          margin: 10px auto;
+        }
+        .signature-date {
+          font-size: 9pt;
+          color: #6b7280;
+        }
+        .footer {
+          margin-top: 30px;
+          text-align: center;
+          font-size: 9pt;
+          color: #6b7280;
+          border-top: 1px solid #e5e7eb;
+          padding-top: 15px;
+        }
+        .observations {
+          margin-top: 20px;
+          padding: 15px;
+          background: #f9fafb;
+          border-radius: 8px;
+        }
+        .no-print { margin-top: 30px; text-align: center; }
+        @media print { .no-print { display: none; } }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <div class="logo-section">
+          <img src="/templates/sdbk-logo.jpg" alt="SDBK" style="height: 50px;" onerror="this.style.display='none'">
+          <div>
+            <div class="company-name">SDBK - AMS</div>
+            <div style="color: #6b7280;">Transport & Logistique</div>
+          </div>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-weight: bold;">CONTRÔLE INOPINÉ</div>
+          <div style="color: #6b7280; font-size: 9pt;">
+            ${format(new Date(control.date_controle), 'PPPp', { locale: fr })}
+          </div>
+        </div>
+      </div>
+
+      <div class="report-title">
+        FICHE RÉCAPITULATIVE — STATUT: ${statutLabel}
+      </div>
+
+      <div class="info-grid">
+        <div class="info-box">
+          <div class="info-label">Plaque d'immatriculation tracteur</div>
+          <div class="info-value">${control.vehicule?.immatriculation || 'N/A'}</div>
+        </div>
+        <div class="info-box">
+          <div class="info-label">Plaque d'immatriculation remorque</div>
+          <div class="info-value">${control.vehicule?.remorque_immatriculation || 'N/A'}</div>
+        </div>
+        <div class="info-box">
+          <div class="info-label">Chauffeur</div>
+          <div class="info-value">${control.chauffeur?.prenom || ''} ${control.chauffeur?.nom || ''}</div>
+        </div>
+        <div class="info-box">
+          <div class="info-label">Contrôleur</div>
+          <div class="info-value">${control.controleur ? `${control.controleur.first_name} ${control.controleur.last_name}` : 'N/A'}</div>
+        </div>
+        <div class="info-box">
+          <div class="info-label">Lieu de contrôle</div>
+          <div class="info-value">${control.lieu_controle || 'Non spécifié'}</div>
+        </div>
+        <div class="info-box">
+          <div class="info-label">Position GPS</div>
+          <div class="info-value">${control.latitude && control.longitude ? `${control.latitude.toFixed(4)}, ${control.longitude.toFixed(4)}` : 'Non disponible'}</div>
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-box">
+          <div class="summary-value">${totalPoints}</div>
+          <div class="summary-label">Points contrôlés</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-value" style="color: #16a34a;">${pointsConformes}</div>
+          <div class="summary-label">Conformes</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-value" style="color: #dc2626;">${pointsNonConformes}</div>
+          <div class="summary-label">Non conformes</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-value" style="color: #dc2626;">${pointsCritiquesNC}</div>
+          <div class="summary-label">NC critiques</div>
+        </div>
+      </div>
+
+      ${Object.entries(itemsByCategory).map(([category, items]) => `
+        <div class="category-title">${category}</div>
+        <table class="check-table">
+          <thead>
+            <tr>
+              <th style="width: 50%;">Point de contrôle</th>
+              <th style="width: 15%;">Statut</th>
+              <th style="width: 35%;">Commentaire</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map(item => `
+              <tr>
+                <td>
+                  ${item.is_critical ? '<span class="critical-marker">*</span> ' : ''}
+                  ${item.libelle}
+                  ${item.is_critical ? '<span class="critical-marker"> (CRITIQUE)</span>' : ''}
+                </td>
+                <td>
+                  <span class="status-badge" style="background: ${getStatusColor(item.is_conforme)}">
+                    ${getStatusText(item.is_conforme)}
+                  </span>
+                </td>
+                <td>${item.commentaire || '-'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `).join('')}
+
+      ${control.observations ? `
+        <div class="observations">
+          <strong>Observations générales:</strong>
+          <p>${control.observations}</p>
+        </div>
+      ` : ''}
+
+      <div class="signatures-section">
+        <div class="signature-box">
+          <div class="signature-title">Agent HSEQ (Contrôleur)</div>
+          ${control.signature_controleur_url ? `
+            <img src="${control.signature_controleur_url}" class="signature-image" alt="Signature contrôleur">
+          ` : '<div style="height: 60px; border-bottom: 1px solid #000; margin: 20px;"></div>'}
+          <div class="signature-date">
+            ${control.signature_controleur_date
+              ? `Signé le ${format(new Date(control.signature_controleur_date), 'Pp', { locale: fr })}`
+              : 'Non signé'}
+          </div>
+        </div>
+        <div class="signature-box">
+          <div class="signature-title">Chauffeur</div>
+          ${control.signature_chauffeur_url ? `
+            <img src="${control.signature_chauffeur_url}" class="signature-image" alt="Signature chauffeur">
+          ` : '<div style="height: 60px; border-bottom: 1px solid #000; margin: 20px;"></div>'}
+          <div class="signature-date">
+            ${control.signature_chauffeur_date
+              ? `Signé le ${format(new Date(control.signature_chauffeur_date), 'Pp', { locale: fr })}`
+              : 'Non signé'}
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">
+        <p>Document généré automatiquement par SDBK - AMS - Module HSEQ</p>
+        <p>* Points critiques du contrôle inopiné</p>
+      </div>
+
+      <div class="no-print">
+        <button onclick="window.print()" style="padding: 12px 24px; font-size: 14px; cursor: pointer; background: #ea580c; color: white; border: none; border-radius: 6px; margin-right: 10px;">
+          Imprimer / Enregistrer en PDF
+        </button>
+        <button onclick="window.close()" style="padding: 12px 24px; font-size: 14px; cursor: pointer; border: 1px solid #ea580c; background: white; border-radius: 6px;">
           Fermer
         </button>
       </div>

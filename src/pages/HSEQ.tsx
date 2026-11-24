@@ -57,7 +57,8 @@ import {
   exportNCToExcel, 
   exportHSEQStatsToExcel,
   generateSTLReportPDF,
-  generateNCReportPDF
+  generateNCReportPDF,
+  generateInopineReportPDF
 } from '@/utils/hseqExportUtils';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
@@ -658,6 +659,14 @@ const HSEQ: React.FC = () => {
                       )}>
                         {control.statut.replace(/_/g, ' ')}
                       </Badge>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => generateInopineReportPDF(control)}
+                        title="Télécharger la fiche récapitulative (PDF)"
+                      >
+                        <FileText className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 ))}
